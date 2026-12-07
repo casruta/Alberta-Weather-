@@ -82,6 +82,11 @@ def monthly_precipitation(daily: pd.DataFrame) -> pd.Series:
     return totals.where(months.count().eq(totals.index.days_in_month))
 
 
+def freeze_thaw_mask(minimum: pd.Series | pd.DataFrame, maximum: pd.Series | pd.DataFrame):
+    """Apply the strict zero boundary after removing noise from averaged readings."""
+    return minimum.round(10).lt(0) & maximum.round(10).gt(0)
+
+
 def completed_calendar_years(daily: pd.DataFrame) -> pd.DataFrame:
     last_date = daily["Date"].max()
     if not last_date.is_year_end:
@@ -263,7 +268,7 @@ def plot_annual_temp_trend(daily: pd.DataFrame) -> None:
     # Bars coloured by above/below grand mean
     grand_mean = baseline["MeanTemp"].mean()
     colors = [WARM_RED if t >= grand_mean else COLD_BLUE for t in annual["MeanTemp"]]
-    ax.bar(annual["Year"], annual["MeanTemp"], color=colors, alpha=0.75, zorder=2)
+    ax.bar(annual["Year"], annual["MeanTemp"], color=colors, zorder=2)
 
     # Regression line
     ax.plot(x_fit, y_fit, color=GOLD, linewidth=2.2, zorder=3,
@@ -340,7 +345,7 @@ def plot_extreme_hot_days(daily: pd.DataFrame) -> None:
     )
 
     fig, ax = plt.subplots(figsize=(13, 6))
-    ax.bar(hot.index, hot.values, color=WARM_RED, alpha=0.85, zorder=2)
+    ax.bar(hot.index, hot.values, color=WARM_RED, zorder=2)
     baseline_mean = hot[list(BASELINE_YEARS)].mean()
     ax.axhline(baseline_mean, color=GOLD, linewidth=1.8, linestyle="--",
                label=f"25-yr avg:  {baseline_mean:.1f} days")
@@ -369,10 +374,7 @@ def plot_freeze_thaw_cycles(daily: pd.DataFrame) -> None:
     daily = daily.copy()
     daily["Year"] = daily["Date"].dt.year
 
-    mask = (
-        daily["Minimum Temperature (C)"].lt(0) &
-        daily["Maximum Temperature (C)"].gt(0)
-    )
+    mask = freeze_thaw_mask(daily["Minimum Temperature (C)"], daily["Maximum Temperature (C)"])
     freeze_thaw = (
         daily[mask]
         .groupby("Year")["Date"]
@@ -404,20 +406,21 @@ def plot_freeze_thaw_cycles(daily: pd.DataFrame) -> None:
     save(fig, "fig7_freeze_thaw_cycles.png")
 
 
-# ── Figure 8: Annual temperature anomaly vs 2000–2024 baseline ────────────────
+# ── Figure 8: Annual temperature anomaly relative to 2000 ───────────────────────
 
 def plot_annual_temp_anomaly(daily: pd.DataFrame) -> None:
     daily = daily.copy()
     daily["Year"] = daily["Date"].dt.year
 
     annual = daily.groupby("Year")["Mean Temperature (C)"].mean()
-    baseline_mean = annual[list(BASELINE_YEARS)].mean()
+    reference_year = 2000
+    baseline_mean = annual.loc[reference_year]
     anomaly = annual - baseline_mean
 
     colors = [WARM_RED if a >= 0 else COLD_BLUE for a in anomaly]
 
     fig, ax = plt.subplots(figsize=(13, 6))
-    ax.bar(anomaly.index, anomaly.values, color=colors, alpha=0.85, zorder=2)
+    ax.bar(anomaly.index, anomaly.values, color=colors, zorder=2)
     ax.axhline(0, color=LIGHT_TEXT, linewidth=1.2, zorder=3)
 
     # Label the two most extreme years
@@ -432,11 +435,10 @@ def plot_annual_temp_anomaly(daily: pd.DataFrame) -> None:
         )
 
     ax.set_xlabel("Year", fontsize=12)
-    ax.set_ylabel("Temperature Anomaly (°C)", fontsize=12)
+    ax.set_ylabel(f"Difference from {reference_year} (°C)", fontsize=12)
     ax.set_title(
-        "Edmonton — Annual Temperature Anomaly vs 2000–2024 Baseline\n"
-        f"{annual.index.min()}–{annual.index.max()}  ·  Baseline mean: "
-        f"{baseline_mean:.2f} °C",
+        f"Edmonton — Annual Temperature Anomaly Relative to {reference_year}\n"
+        f"{annual.index.min()}–{annual.index.max()}  ·  {reference_year} annual mean {baseline_mean:.2f} °C",
         fontsize=14, pad=14,
     )
     ax.yaxis.set_major_formatter(mticker.FormatStrFormatter("%+.1f°"))
@@ -495,6 +497,289 @@ def plot_year_to_date(raw: pd.DataFrame, daily: pd.DataFrame, summary: pd.DataFr
     save(fig, "fig9_weather_year_to_date.png")
 
 
+# ── README current-year comparisons ───────────────────────────────────────────
+
+def readme_matched_daily(raw: pd.DataFrame, metric: str, cutoff: pd.Timestamp) -> pd.DataFrame:
+    """Average a reading and its baseline over the same reporting stations each day."""
+    dates = pd.date_range(cutoff.replace(month=1, day=1), cutoff)
+    rows = filter_full_period(raw)[["Date", "Station ID", metric]].dropna(subset=[metric])
+    rows["Calendar day"] = rows["Date"].dt.strftime("%m-%d")
+    match = ["Station ID", "Calendar day"]
+    baseline = rows.loc[rows["Date"].dt.year.isin(BASELINE_YEARS)].groupby(match)[metric].mean()
+    current = rows.loc[rows["Date"].isin(dates)].rename(columns={metric: "Observed"})
+    matched = current.join(baseline.rename("Baseline"), on=match, how="inner")
+    return matched.groupby("Date")[["Observed", "Baseline"]].mean().reindex(dates)
+
+
+def readme_airport_monthly_snow(raw: pd.DataFrame, cutoff: pd.Timestamp) -> pd.Series:
+    """Sum the airport's new snow where every date in the displayed window was reported."""
+    dates = pd.date_range(cutoff.replace(month=1, day=1), cutoff)
+    airport = raw.loc[raw["Station ID"].eq(AIRPORT_SNOWFALL_STATION_ID)].set_index("Date")
+    readings = airport["Total Snow (cm)"].reindex(dates).resample("MS")
+    return readings.sum(min_count=1).where(readings.count().eq(readings.size()))
+
+
+def plot_readme_current(
+    raw: pd.DataFrame,
+    summary: pd.DataFrame,
+    by_station: pd.DataFrame,
+    cutoff: pd.Timestamp,
+) -> None:
+    cutoff = pd.Timestamp(cutoff)
+    year = cutoff.year
+    year_column = f"{year} mean"
+    baseline_column = "Baseline mean (2000-2024)"
+    months = pd.date_range(cutoff.replace(month=1, day=1), cutoff, freq="MS")
+    positions = np.arange(len(months))
+    labels = list(months.strftime("%b"))
+    if not cutoff.is_month_end:
+        labels[-1] += f" 1–{cutoff.day}"
+    window = f"Jan 1 to {cutoff:%b} {cutoff.day}, {year}"
+
+    def monthly(metric):
+        table = summary.loc[summary["Metric"].eq(metric)].set_index("Month")
+        return table.reindex(months.strftime("%Y-%m"))
+
+    def daily_lines(ax, readings, title, units):
+        ax.plot(readings.index, readings["Baseline"], color=COLD_BLUE,
+                linestyle="--", linewidth=1.4, label="2000–2024")
+        ax.plot(readings.index, readings["Observed"], color=GOLD,
+                linewidth=1.25, label=str(year))
+        ax.set(title=title, ylabel=units,
+               xlim=(readings.index[0] - pd.Timedelta(days=1), readings.index[-1] + pd.Timedelta(days=1)))
+        ax.xaxis.set_major_locator(mdates.MonthLocator())
+        ax.xaxis.set_major_formatter(mdates.DateFormatter("%b"))
+        ax.legend(loc="upper left", frameon=False, labelcolor=LIGHT_TEXT, ncol=2)
+
+    def monthly_lines(ax, readings, title, units, mark_missing=False):
+        ax.plot(positions, readings[baseline_column], color=COLD_BLUE,
+                linestyle="--", marker="s", markersize=4, label="2000–2024")
+        ax.plot(positions, readings[year_column], color=GOLD,
+                marker="o", markersize=4, label=str(year))
+        if mark_missing:
+            missing = positions[readings[year_column].isna()]
+            if len(missing):
+                ax.scatter(missing, np.full(len(missing), 0.08), transform=ax.get_xaxis_transform(),
+                           color=LIGHT_TEXT, marker="x", s=20, label="Unavailable")
+        ax.set(title=title, ylabel=units, xlim=(-0.5, len(months) - 0.5))
+        ax.set_xticks(positions, labels)
+        ax.set_ylim(bottom=0)
+        ax.legend(loc="upper left", frameon=False, labelcolor=LIGHT_TEXT, ncol=3)
+
+    # Use the same station-day keys for the 2026 line and its historical reference.
+    temperature = readme_matched_daily(raw, "Mean Temperature (C)", cutoff)
+    fig, axes = plt.subplots(3, 1, figsize=(11, 9), layout="constrained")
+    fig.suptitle(f"Edmonton temperature and precipitation · {window}", fontsize=18, color=LIGHT_TEXT)
+    daily_lines(axes[0], temperature, "Daily mean temperature, matched by station and date", "°C")
+
+    for offset, metric, concise, color in [
+        (-0.25, "Maximum Temperature (C)", "Daily maximum", WARM_RED),
+        (0, "Mean Temperature (C)", "Daily mean", GOLD),
+        (0.25, "Minimum Temperature (C)", "Daily minimum", COLD_BLUE),
+    ]:
+        axes[1].bar(positions + offset, monthly(metric)["Delta"], width=0.23,
+                    color=color, label=concise)
+    axes[1].axhline(0, color=LIGHT_TEXT, linewidth=0.8, alpha=0.7)
+    axes[1].set(title="Monthly temperature departures from 2000–2024", ylabel="Difference (°C)")
+    axes[1].set_xticks(positions, labels)
+    axes[1].legend(loc="upper left", frameon=False, labelcolor=LIGHT_TEXT, ncol=3)
+    monthly_lines(axes[2], monthly("Total Precipitation (mm)"),
+                  "Mean daily precipitation by month, matched by station and date", "mm/day")
+    style_dark(fig, axes)
+    save(fig, f"fig10_{year}_matched_weather.png")
+
+    airport_snow = readme_airport_monthly_snow(raw, cutoff)
+    depth = readme_matched_daily(raw, "Snow on Ground (cm)", cutoff)
+    fig, axes = plt.subplots(3, 1, figsize=(11, 9), layout="constrained")
+    fig.suptitle(f"New snowfall and snow depth · {window}", fontsize=18, color=LIGHT_TEXT)
+    axes[0].bar(positions, airport_snow, color=COLD_BLUE, width=0.65)
+    zero_positions = positions[airport_snow.eq(0)]
+    if len(zero_positions):
+        axes[0].scatter(zero_positions, np.full(len(zero_positions), 0.025),
+                        transform=axes[0].get_xaxis_transform(), marker="_", color=LIGHT_TEXT,
+                        label="Recorded 0 cm")
+    unknown_positions = positions[airport_snow.isna()]
+    if len(unknown_positions):
+        axes[0].scatter(unknown_positions, np.full(len(unknown_positions), 0.025),
+                        transform=axes[0].get_xaxis_transform(), marker="x", color=LIGHT_TEXT,
+                        label="Incomplete window")
+    if len(zero_positions) or len(unknown_positions):
+        axes[0].legend(loc="upper right", frameon=False, labelcolor=LIGHT_TEXT)
+    axes[0].set(title="Edmonton Intl A new snowfall by month", ylabel="cm")
+    axes[0].set_xticks(positions, labels)
+    axes[0].set_ylim(bottom=0)
+
+    snow_stations = by_station.loc[
+        by_station["Metric"].eq("Total Snow (cm)") & by_station["Matched days"].gt(0), "Station ID"
+    ].unique().tolist()
+    snow_label = "Stony Plain UA" if snow_stations == [1870] else "Long-running stations"
+    monthly_lines(axes[1], monthly("Total Snow (cm)"),
+                  f"{snow_label} matched daily snowfall by month", "cm/day", mark_missing=True)
+    daily_lines(axes[2], depth, "Daily snow depth, matched by station and date", "cm")
+    style_dark(fig, axes)
+    save(fig, f"fig11_{year}_snowfall_and_depth.png")
+
+    stations = {
+        27214: "Blatchford", 27793: "International CS",
+        1870: "Stony Plain UA", 27492: "Stony Plain CS",
+    }
+    fig, axes = plt.subplots(2, 1, figsize=(11, 5.7), layout="constrained")
+    fig.suptitle(f"Station departures from 2000–2024 · {window}", fontsize=18, color=LIGHT_TEXT)
+    for ax, metric, title, unit in [
+        (axes[0], "Mean Temperature (C)", "Monthly mean temperature", "°C"),
+        (axes[1], "Snow on Ground (cm)", "Average snow depth by month", "cm"),
+    ]:
+        table = by_station.loc[by_station["Metric"].eq(metric)]
+        matrix = table.pivot(index="Station ID", columns="Month", values="Delta").reindex(
+            index=stations, columns=months.strftime("%Y-%m")
+        )
+        matched_days = table.groupby("Station ID")["Matched days"].sum()
+        values = matrix.to_numpy()
+        limit = max(1, matrix.abs().max().max())
+        scale = ax.imshow(values, aspect="auto", cmap="RdBu_r", vmin=-limit, vmax=limit)
+        marks = np.argwhere(np.isfinite(values))
+        for row, col in marks:
+            value = values[row, col]
+            label = f"{value:+.1f}" if abs(value) >= 0.05 else "0.0"
+            rgb = np.array(scale.cmap(scale.norm(value))[:3])
+            linear = np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
+            luminance = linear @ [0.2126, 0.7152, 0.0722]
+            ax.text(col, row, label, ha="center", va="center", fontsize=9,
+                    color="white" if luminance < 0.179 else "#000000")
+        mark_missing_cells(ax, matrix)
+        ax.set(title=title)
+        ax.set_xticks(positions, labels)
+        ax.set_yticks(range(len(stations)), [
+            f"{name} ({matched_days.get(station, 0)} days)" for station, name in stations.items()
+        ])
+        style_colorbar(fig.colorbar(scale, ax=ax, fraction=0.025, pad=0.015), unit)
+    style_dark(fig, axes)
+    fig.supxlabel("Station labels give matched days through the cutoff. × means unavailable.",
+                  fontsize=10, color=LIGHT_TEXT)
+    save(fig, f"fig12_{year}_station_comparison.png")
+
+
+# ── README climate reference and matched year-to-date totals ──────────────────
+
+def summarize_year_to_date(raw: pd.DataFrame, daily: pd.DataFrame, cutoff: pd.Timestamp) -> pd.DataFrame:
+    """Compare the same station/calendar-day observations across all comparison years."""
+    years = [*BASELINE_YEARS, cutoff.year - 1, cutoff.year]
+    keys = ["Station ID", "Calendar day"]
+    mean = "Mean Temperature (C)"
+    low = "Minimum Temperature (C)"
+    high = "Maximum Temperature (C)"
+    dates = filter_full_period(raw).assign(**{"Calendar day": lambda frame: frame["Date"].dt.strftime("%m-%d")})
+    window = dates.loc[dates["Year"].isin(years) & dates["Calendar day"].le(cutoff.strftime("%m-%d"))]
+    wide = window.pivot(index=keys, columns="Year", values=[mean, low, high])
+    shared_mean = wide[mean].reindex(columns=years).dropna()
+    shared_range = wide.reindex(columns=pd.MultiIndex.from_product([[low, high], years])).dropna()
+    # Preserve strict thresholds at zero and whole degrees after averaging tenths of a degree.
+    matched_mean = shared_mean.groupby(level="Calendar day").mean().round(10)
+    matched_range = shared_range.groupby(level="Calendar day").mean()
+    matched_freeze = freeze_thaw_mask(matched_range[low], matched_range[high])
+
+    start = cutoff.replace(month=1, day=1)
+    observed = daily.loc[daily["Date"].between(start, cutoff)]
+    observed_mean = observed[mean].dropna().round(10)
+    observed_range = observed.dropna(subset=[low, high])
+    observed_freeze = freeze_thaw_mask(observed_range[low], observed_range[high])
+    metrics = [
+        ("Mean temperature", "°C", observed_mean.mean(), len(observed_mean),
+         matched_mean.mean(), shared_mean),
+        ("Days with mean temperature below −20 °C", "days", observed_mean.lt(-20).sum(),
+         len(observed_mean), matched_mean.lt(-20).sum(), shared_mean),
+        ("Days with mean temperature above 25 °C", "days", observed_mean.gt(25).sum(),
+         len(observed_mean), matched_mean.gt(25).sum(), shared_mean),
+        ("Freeze-thaw days (minimum < 0 °C and maximum > 0 °C)", "days",
+         observed_freeze.sum(), len(observed_range), matched_freeze.sum(), shared_range),
+    ]
+
+    records = []
+    for metric, units, observed_value, observed_days, paired_values, shared in metrics:
+        matched_days = shared.index.get_level_values("Calendar day").nunique()
+        records.append({
+            "Metric": metric,
+            "Unit": units,
+            "Through": cutoff.date().isoformat(),
+            "Days in window": (cutoff - start).days + 1,
+            f"{cutoff.year} observed": observed_value if observed_days else np.nan,
+            f"{cutoff.year} reporting days": observed_days,
+            f"{cutoff.year} matched": paired_values.loc[cutoff.year] if matched_days else np.nan,
+            f"{cutoff.year-1} matched": paired_values.loc[cutoff.year-1] if matched_days else np.nan,
+            "2000–2024 matched mean": paired_values.loc[list(BASELINE_YEARS)].mean() if matched_days else np.nan,
+            "Matched days per year": matched_days,
+            "Matched station-days per year": len(shared),
+            "Contributing stations": shared.index.get_level_values("Station ID").nunique(),
+        })
+    return pd.DataFrame.from_records(records)
+
+
+def plot_readme_baseline(raw: pd.DataFrame, daily: pd.DataFrame, cutoff: pd.Timestamp) -> None:
+    temperatures = ["Minimum Temperature (C)", "Mean Temperature (C)", "Maximum Temperature (C)"]
+    months = np.arange(1, 13)
+    baseline = daily.loc[daily["Date"].dt.year.isin(BASELINE_YEARS)].groupby(daily["Date"].dt.month)
+    normals = baseline[temperatures].mean().reindex(months)
+    distribution = [baseline.get_group(month)[temperatures[1]].dropna() for month in months]
+
+    fig, axes = plt.subplots(2, 1, figsize=(10, 6.8), sharex=True, layout="constrained")
+    fig.suptitle("Edmonton-area temperature reference, 2000–2024", fontsize=16, color=LIGHT_TEXT)
+    for metric, label, color, line in zip(
+        temperatures, ["Daily minimum", "Daily mean", "Daily maximum"],
+        [COLD_BLUE, GOLD, WARM_RED], ["--", "-", ":"],
+    ):
+        axes[0].plot(months, normals[metric], label=label, color=color, linewidth=2.5, linestyle=line)
+    axes[0].legend(loc="upper left", facecolor=PANEL_BG, labelcolor=LIGHT_TEXT)
+    axes[0].set(title="Monthly averages of daily station means", ylabel="Temperature (°C)")
+
+    violins = axes[1].violinplot(distribution, positions=months, showmedians=True, showextrema=False)
+    for body in violins["bodies"]:
+        body.set_facecolor(COLD_BLUE)
+        body.set_alpha(0.85)
+    violins["cmedians"].set_color(LIGHT_TEXT)
+    axes[1].set(title="Distribution of daily area mean temperatures", ylabel="Temperature (°C)")
+    for ax in axes:
+        ax.axhline(0, linewidth=0.8, color=DIM_TEXT)
+        ax.set_xticks(months, MONTH_LABELS)
+        ax.set_xlim(0.5, 12.5)
+    style_dark(fig, axes)
+    fig.supxlabel("Four long-running stations, averaged by date · ECCC daily observations",
+                  fontsize=10, color=LIGHT_TEXT)
+    save(fig, "fig13_baseline_temperature.png")
+
+    name_and_style = {
+        27214: ("Blatchford", COLD_BLUE, "o"),
+        27793: ("International CS", WARM_RED, "s"),
+        27492: ("Stony Plain CS", LIGHT_TEXT, "^"),
+        1870: ("Stony Plain UA", GOLD, "D"),
+    }
+    history = filter_full_period(raw)
+    history = history.loc[history["Year"].isin(BASELINE_YEARS)]
+    snowfall = history.groupby(["Station ID", "Month"])["Total Snow (cm)"].mean()
+    depth = baseline["Snow on Ground (cm)"].mean().reindex(months)
+
+    fig, axes = plt.subplots(2, 1, figsize=(10, 6.8), sharex=True, layout="constrained")
+    fig.suptitle("Edmonton-area snow reference, 2000–2024", fontsize=16, color=LIGHT_TEXT)
+    for station, (name, color, marker) in name_and_style.items():
+        station_rates = snowfall.xs(station).reindex(months)
+        axes[0].plot(months, station_rates, label=name, color=color, marker=marker)
+    axes[0].legend(loc="upper center", facecolor=PANEL_BG, labelcolor=LIGHT_TEXT, ncols=2)
+    axes[0].set(title="New snowfall per reporting day, by station", ylabel="Snowfall (cm/day)", ylim=(0, None))
+    axes[1].plot(months, depth, color=GOLD, marker="o")
+    axes[1].set(title="Average daily snow on the ground across reporting stations",
+                ylabel="Snow depth (cm)", ylim=(0, None))
+    for ax in axes:
+        ax.set_xticks(months, MONTH_LABELS)
+        ax.set_xlim(0.5, 12.5)
+    style_dark(fig, axes)
+    fig.supxlabel("Snowfall reporting periods vary by station · ECCC daily observations",
+                  fontsize=10, color=LIGHT_TEXT)
+    save(fig, "fig14_baseline_snow.png")
+
+    summary = summarize_year_to_date(raw, daily, cutoff)
+    summary.to_csv(os.path.join(PLOTS_DIR, f"{cutoff.year}_year_to_date_summary.csv"),
+                   index=False, float_format="%.2f", lineterminator="\n")
+
+
 # ── Main ───────────────────────────────────────────────────────────────────────
 
 def main() -> None:
@@ -528,14 +813,18 @@ def main() -> None:
     plot_annual_temp_anomaly(completed)
 
     year = raw["Year"].max()
-    summary_path = os.path.join(
-        os.path.dirname(DATA_PATH), "..", "Exploratory Data Analysis", f"{year}_vs_baseline_summary.csv",
-    )
+    comparison_dir = os.path.join(os.path.dirname(DATA_PATH), "..", "Exploratory Data Analysis")
+    summary_path = os.path.join(comparison_dir, f"{year}_vs_baseline_summary.csv")
     if os.path.isfile(summary_path):
         summary = pd.read_csv(summary_path)
         # Earlier snapshots used a different summary format.
         if {"Through", "Metric", "Delta"}.issubset(summary.columns):
+            cutoff = pd.to_datetime(summary["Through"], format="%Y-%m-%d").max()
             plot_year_to_date(raw, daily, summary)
+            by_station_path = os.path.join(comparison_dir, f"{year}_vs_baseline_by_station.csv")
+            if os.path.isfile(by_station_path):
+                plot_readme_current(raw, summary, pd.read_csv(by_station_path), cutoff)
+            plot_readme_baseline(raw, daily, cutoff)
 
     print("\nDone. All figures written to:", PLOTS_DIR)
 
