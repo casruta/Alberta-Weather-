@@ -1,4 +1,7 @@
 # Edmonton Weather — Exploratory Data Analysis Summary
+
+This exploratory snapshot was generated in February 2026. See the [December 6 update](../README.md#2026-update-through-december-6) for refreshed observations, coverage, and matched comparisons. The 2026 CSVs in this folder reflect the newer release.
+
 **Source:** Environment Canada Daily Weather Records
 **Period:** January 1, 2000 – February 17, 2026
 **Stations analysed (full-period):** 4 of 9 (see Section 1 for exclusions)
@@ -323,8 +326,8 @@ The warm anomaly in February 2026 was consistent across all four full-period sta
 | `descriptive_stats_by_station.csv` | Descriptive statistics broken out per station |
 | `2025_vs_baseline_monthly.csv` | Full monthly comparison table: baseline vs 2025 vs delta |
 | `2025_vs_baseline_annual.csv` | Annual summary: baseline vs 2025 vs delta for all metrics |
-| `2026_vs_baseline_summary.csv` | Jan & Feb 2026 vs baseline summary for all key metrics |
-| `2026_vs_baseline_by_station.csv` | Same breakdown per individual station |
+| `2026_vs_baseline_summary.csv` | Updated regional monthly comparisons through December 6 |
+| `2026_vs_baseline_by_station.csv` | Updated monthly comparisons for each long-running station |
 
 ---
 

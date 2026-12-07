@@ -1,8 +1,34 @@
 # 🌤️ Edmonton Weather Analysis
 
-## 📋 Summary of Findings
+## 2026 update through December 6
 
-This analysis covers daily weather records from four long-running Edmonton-area stations — **Blatchford**, **International CS**, **Stony Plain**, and **Stony Plain CS** — spanning **2000 to February 17, 2026**. All comparisons are made against a 25-year baseline (2000–2024).
+The [clean dataset](Clean%20Data/edmonton_weather_clean.csv) now contains 1,799 station-days for 2026 across six Edmonton-area stations. The refresh added 1,535 station-days, including three backfilled dates in January and February.
+
+- **Snowfall.** Edmonton Intl A reported **77.8 cm** from January 1 through December 6, with readings on all 340 days and 38 trace days. The latest measurable snowfall there was **1.6 cm on December 1**. Snow depth at the airport was **1 cm on December 6**.
+- **December weather.** Over December 1–6, the long-running station comparison averaged **−3.61 °C**, compared with **−9.01 °C** over the same station-days in the 2000–2024 baseline. The comparison uses 17 current station-days across three stations.
+- **Snowfall coverage.** The four long-running stations have no snowfall readings after July 14 in the 2026 exports. The December regional snowfall comparison is blank. The airport snowfall total describes the airport station.
+
+![Edmonton’s 2026 daily temperature, airport snowfall, and monthly temperature departures through December 6](Data%20Analysis/plots/fig9_weather_year_to_date.png)
+
+Daily temperatures average the readings available from the four long-running stations. The snowfall columns use Edmonton Intl A. The bottom panel compares each month's mean temperature with the 2000–2024 baseline using the same stations and calendar days.
+
+The [station coverage table](Clean%20Data/2026_station_coverage.csv) lists each metric's last observation, observed days, and trace days. The [regional](Exploratory%20Data%20Analysis/2026_vs_baseline_summary.csv) and [station-level](Exploratory%20Data%20Analysis/2026_vs_baseline_by_station.csv) tables match each available 2026 station-day to the same station and calendar day in 2000–2024. Each historical station-day mean has equal weight in the matched comparison.
+
+## Data refresh and reproduction
+
+Run from the repository root with Python 3.10+ and pandas. The existing plot script also uses Matplotlib, NumPy, and SciPy.
+
+```bash
+python refresh_weather.py --through 2026-12-06
+python -m unittest discover -v
+MPLBACKEND=Agg python "Data Analysis/data_analysis.py"
+```
+
+Omitting `--through` refreshes the current reporting year through the previous Edmonton calendar day. To reproduce the December 6 snapshot offline, run `python refresh_weather.py --source-archive "Clean Data/2026_eccc_sources.zip" --output-dir validation-output`. The [source archive](Clean%20Data/2026_eccc_sources.zip) contains the original [Environment and Climate Change Canada daily exports](https://climate.weather.gc.ca/historical_data/search_historic_data_e.html), their quality flags, and a manifest with URLs, retrieval date, and SHA-256 hashes. The [refresh plan](docs/2026-refresh-plan.md) records the station IDs, comparison rules, and verification steps.
+
+## Original findings through February 17, 2026
+
+The original analysis covers daily weather records from four long-running Edmonton-area stations — **Blatchford**, **International CS**, **Stony Plain**, and **Stony Plain CS** — spanning **2000 to February 17, 2026**. Its comparisons use the 2000–2024 baseline.
 
 ---
 
@@ -130,7 +156,7 @@ Overall, the per-station consistency across both months is the key takeaway from
 
 ---
 
-## 📈 Visualizations
+## 📈 Original exploratory visualizations
 
 The plots below are organized into three groups: long-term baseline charts, 2025 comparisons, and 2026 comparisons.
 
@@ -254,7 +280,7 @@ A 2×2 grid of day-by-day line charts covering **daily snowfall** (top row) and 
 
 ## 📊 Data Analysis
 
-The charts in this section take a longer view of the full dataset — 26 years of daily records averaged across all four full-period stations. Three Year × Month heatmaps give a compact visual of how temperature, precipitation, and snowpack behave across the entire calendar and across every year simultaneously. Five trend and extreme-day charts then isolate specific signals: the direction of long-term warming, the frequency of extreme cold and heat, the rhythm of freeze-thaw cycling, and where each individual year sits relative to the 25-year mean.
+The three monthly heatmaps use the latest available daily observations from the four long-running stations. The five annual charts cover completed calendar years through 2025 and use the daily readings available in each year.
 
 ---
 
@@ -268,7 +294,7 @@ The charts in this section take a longer view of the full dataset — 26 years o
 
 A Year × Month grid in which each cell is coloured by the **average mean temperature** for that month and year, using a red-blue diverging scale centred on zero. Red cells are above freezing; blue cells are below. The seasonal structure is immediately visible as a repeating horizontal band: deep blue across the winter columns (December through February), a gradient through the shoulder months, and warm red across June through August. Reading vertically down any individual month reveals year-to-year variability — some Januaries are a lighter blue than others, and some Julys are a deeper red.
 
-Two events stand out clearly when scanning the grid. The **June–July 2021 cells** are among the most intensely red in the entire chart, marking the Western Canadian Heat Dome that pushed Edmonton to its all-time maximum of +38.5 °C. In contrast, **January 2024** appears as one of the darkest blue cells in the January column, reflecting the Arctic outbreak on January 12 that produced the dataset's all-time coldest daily mean of −40.2 °C. The **February 2026 row** shows a notably lighter blue than any other February in the chart, consistent with the +8.61 °C warm anomaly documented in the 2026 comparison section above.
+Two events stand out clearly when scanning the grid. The **June–July 2021 cells** are among the most intensely red in the entire chart, marking the Western Canadian Heat Dome that pushed Edmonton to its all-time maximum of +38.5 °C. **January 2024** appears as one of the darkest blue cells in the January column, reflecting the Arctic outbreak on January 12 that produced the dataset's all-time coldest daily mean of −40.2 °C. The December 2026 cell averages the days reported through December 6.
 
 Reading the chart from top to bottom — year by year — there is a subtle but discernible shift toward lighter blues in winter and deeper reds in summer in more recent rows, consistent with a long-term warming signal that the regression chart below quantifies more precisely.
 
@@ -278,9 +304,7 @@ Reading the chart from top to bottom — year by year — there is a subtle but 
 
 ![Precipitation Heatmap](Data%20Analysis/plots/fig2_heatmap_precipitation.png)
 
-A Year × Month grid coloured by **monthly total precipitation** in millimetres, on a yellow-to-dark-blue scale where deeper blue indicates higher precipitation. Months with no recorded precipitation appear near-white. The dominant pattern is a summer concentration: June, July, and August consistently show the darkest shading, reflecting Edmonton's continental precipitation regime where convective rainfall is the main source of moisture and is largely confined to the warm season. Winter months are pale throughout — most precipitation that does fall in winter arrives as snow, and the liquid-equivalent accumulation per month is much lower.
-
-The chart is useful for spotting anomalously wet or dry years in specific seasons. Notably, **June and July cells vary considerably in depth year to year**, reflecting the high variability of convective summer rainfall. A few individual cells stand out as particularly dark, corresponding to years with concentrated multi-day rain events. The **summer of 2021** shows elevated precipitation alongside its extreme heat, consistent with the atmospheric instability that followed the heat dome event. The partial **2026 row** reflects only January and February and will fill in as the year progresses.
+A Year × Month grid coloured by **monthly total precipitation** in millimetres. Each total sums the available-station daily averages for a month with an observation on every date. Pale cells show low measured totals. An × marks an incomplete month, including December 2026.
 
 ---
 
@@ -288,9 +312,9 @@ The chart is useful for spotting anomalously wet or dry years in specific season
 
 ![Snow on Ground Heatmap](Data%20Analysis/plots/fig3_heatmap_snow_on_ground.png)
 
-A Year × Month grid coloured by the **average depth of snow on the ground** in centimetres, on a white-to-dark-blue scale. Summer months (June through September) are uniformly white — no snowpack. The winter arc (November through April) fills in with progressively darker shading as the pack builds and fades. The snowpack typically peaks in **January and February**, where the darkest cells cluster, before thinning through March and melting out in April and May.
+A Year × Month grid coloured by the **average depth of snow on the ground** in centimetres, on a white-to-dark-blue scale. Pale cells show shallow measured snow depth. An × marks a month without observations. Snowpack typically peaks in **January and February** before thinning through spring. The December 2026 cell averages the days with snow-depth readings through December 6.
 
-Year-to-year variation is striking in this chart. Some winters have a consistently deep and dark winter arc; others are noticeably lighter, indicating thinner or more transient snowpacks. **January 2026** stands out as one of the darkest cells in the January column — its average of 31.07 cm across the four stations was nearly double the baseline of 15.74 cm (+97.5%). **2011** also shows a notably deep snowpack, consistent with the all-time recorded snowpack depth of 70.0 cm at Stony Plain on January 18 of that year. Conversely, several years show very pale January and February cells, indicating winters where snowfall was light or Chinook events melted the pack early.
+**January 2026** averaged **31.24 cm** on the heatmap, which averages daily depths across reporting stations. The [matched comparison table](Exploratory%20Data%20Analysis/2026_vs_baseline_summary.csv) gives **31.05 cm** for January 2026 and **15.66 cm** for the same station-days in the baseline.
 
 The heatmap also captures the **lagging nature of snowpack relative to snowfall**: heavy December snowfall events appear as a dark December cell that carries over into a dark January and February, exactly as seen in the 2025–2026 transition where December 2025's record snowfall produced the anomalous January 2026 pack.
 
@@ -304,9 +328,9 @@ The heatmap also captures the **lagging nature of snowpack relative to snowfall*
 
 ![Annual Temperature Trend](Data%20Analysis/plots/fig4_annual_temp_trend.png)
 
-A bar chart showing the **annual mean temperature** for each year from 2000 to 2026, with bars coloured warm red when the year's mean exceeded the dataset's long-run average and cold blue when it fell below. A gold OLS regression line — fitted to the 2000–2024 baseline period — is overlaid to show the direction and magnitude of the long-term temperature trend. The slope, r², and p-value are annotated in the legend.
+A bar chart showing the **annual mean temperature** for completed calendar years from 2000 to 2025. The gold regression line uses 2000–2024. The slope, r², and p-value appear in the legend.
 
-The chart reveals meaningful year-to-year variability layered on top of a gradual upward trend. **2021** is one of the tallest warm bars, driven by the heat dome in June and July lifting the annual mean well above average. **2024** sits on the cooler side of the distribution, pulled down by the January 12 Arctic outbreak — a reminder that single extreme events can meaningfully shift an annual average. **2025**, at +4.61 °C, appears as a clearly above-average bar, but is not the highest in the record — illustrating that 2025's significance lies in its within-year volatility rather than its annual total. The regression line's positive slope indicates a warming trend over the 25-year window, though the wide scatter of individual years around the line reflects how high Edmonton's natural year-to-year variability is relative to the underlying trend signal.
+The fitted slope is positive over 2000–2024, with substantial year-to-year variation. The annual chart places **2025** above the baseline mean and below the warmest year in the series.
 
 ---
 
@@ -316,7 +340,7 @@ The chart reveals meaningful year-to-year variability layered on top of a gradua
 
 A bar chart counting the number of days per year where the **daily mean temperature fell below −20 °C**, with a gold dashed reference line marking the 25-year average count. This threshold represents genuine deep-winter cold — temperatures at this level cause significant stress on infrastructure, vehicles, and outdoor workers, and are broadly referred to as "extreme cold" in public health contexts.
 
-The count fluctuates substantially from year to year. Several years cluster near or below the long-run average, reflecting winters dominated by mild or Chinook-influenced patterns. Others spike considerably higher — most notably years associated with documented Arctic air mass intrusions over the Prairies. **2024** stands out with a high count driven largely by the January 12 outbreak, which was so severe that multiple stations simultaneously recorded daily means below −40 °C. **2009** and **2019** are also elevated years, consistent with the EDA findings that these were years of significant cold extremes. The overall pattern does not show a clean declining trend — extreme cold days remain a recurring feature of Edmonton's winters even in a warming climate, appearing in discrete outbreak episodes rather than as a steady background condition.
+The four-station daily series records **26** days below −20 °C in 2025 and **13** in 2024. The 2000–2024 average is **12.3 days** per year.
 
 ---
 
@@ -326,7 +350,7 @@ The count fluctuates substantially from year to year. Several years cluster near
 
 A bar chart counting the number of days per year where the **daily mean temperature exceeded +25 °C**, with a gold dashed reference line marking the 25-year average. Days in this range represent the warmest tail of Edmonton's summer distribution — uncomfortably hot by local standards and associated with elevated wildfire risk and heat-health advisories.
 
-Hot extreme days are far less frequent than cold extreme days in most years, and in many years the count is very low or near zero. The dominant feature of this chart is the **2021 bar**, which towers above every other year by a wide margin — the direct signature of the Western Canadian Heat Dome, which drove Edmonton's daily means above +25 °C for an extended stretch in late June and early July. No other year in the 26-year record comes close to matching 2021's hot extreme count, making it visually obvious as an outlier rather than part of a gradual upward progression. While there is some suggestion that hot extreme days have become slightly more common in more recent years relative to the early 2000s, the dominant story in this chart is the exceptionality of 2021 — an event that climate scientists have described as essentially impossible without the background warming caused by human greenhouse gas emissions.
+The four-station daily series records **four** days above +25 °C in both 2021 and 2024. Those years share the highest count among the completed years shown.
 
 ---
 
@@ -346,5 +370,5 @@ The annual count is relatively stable across the dataset compared to the extreme
 
 A bar chart showing the **deviation of each year's annual mean temperature from the 2000–2024 baseline mean of +3.85 °C**. Bars extending upward (red) indicate years warmer than the long-run average; bars extending downward (blue) indicate cooler years. The two most extreme years — the warmest and coldest anomalies in the record — are annotated with their year label and delta value. A horizontal zero line marks the baseline.
 
-This chart strips away the absolute temperature values and focuses purely on departure from the long-run norm, making it the clearest single view of which years were unusual and by how much. The distribution of bars is not symmetric: there are more positive (warm) anomalies than negative ones in the recent portion of the record, and the largest positive anomalies tend to be more recent than the largest negative ones — a visual pattern consistent with a warming climate. **2021** registers as a strongly positive anomaly year. **2025**, at +0.76 °C above baseline, appears as a moderate positive bar — meaningful but not the record. The partial **2026** bar, representing only January and February, already shows a positive anomaly driven by the exceptional warmth of early February, though it will shift as the full year accumulates. The annotated extremes anchor the viewer's interpretation of the scale — the range from coldest to warmest annual anomaly in the 26-year record spans roughly 3–4 °C, which is a substantial spread for a dataset of this length.
+The chart shows departures from the long-run mean for completed years through 2025. Labels identify the largest positive and negative departures.
 
