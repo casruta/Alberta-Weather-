@@ -1,6 +1,7 @@
 from pathlib import Path
 import runpy
 import unittest
+from unittest.mock import Mock, patch
 
 import pandas as pd
 
@@ -66,3 +67,19 @@ class WeatherPlotTest(unittest.TestCase):
         maximum = pd.Series([1, (-0.6 + 1.3 - 0.7) / 3, 1])
         mask = self.analysis["freeze_thaw_mask"](minimum, maximum)
         self.assertEqual(mask.tolist(), [False, False, True])
+
+    def test_annual_temperature_anomaly_uses_the_2000_annual_mean(self):
+        daily = pd.DataFrame({
+            "Date": pd.to_datetime(["2000-01-01", "2000-01-02", "2001-01-01", "2002-01-01"]),
+            "Mean Temperature (C)": [1.0, 5.0, 5.0, 2.0],
+        })
+        plot = self.analysis["plot_annual_temp_anomaly"]
+        save = Mock()
+        with patch.dict(plot.__globals__, {"save": save}):
+            plot(daily)
+        figure, name = save.call_args.args
+        try:
+            self.assertEqual(name, "fig8_annual_temp_anomaly.png")
+            self.assertEqual([bar.get_height() for bar in figure.axes[0].patches], [0, 2, -1])
+        finally:
+            self.analysis["plt"].close(figure)

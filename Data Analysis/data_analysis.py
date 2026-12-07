@@ -406,14 +406,15 @@ def plot_freeze_thaw_cycles(daily: pd.DataFrame) -> None:
     save(fig, "fig7_freeze_thaw_cycles.png")
 
 
-# ── Figure 8: Annual temperature anomaly vs 2000–2024 baseline ────────────────
+# ── Figure 8: Annual temperature anomaly relative to 2000 ───────────────────────
 
 def plot_annual_temp_anomaly(daily: pd.DataFrame) -> None:
     daily = daily.copy()
     daily["Year"] = daily["Date"].dt.year
 
     annual = daily.groupby("Year")["Mean Temperature (C)"].mean()
-    baseline_mean = annual[list(BASELINE_YEARS)].mean()
+    reference_year = 2000
+    baseline_mean = annual.loc[reference_year]
     anomaly = annual - baseline_mean
 
     colors = [WARM_RED if a >= 0 else COLD_BLUE for a in anomaly]
@@ -434,11 +435,10 @@ def plot_annual_temp_anomaly(daily: pd.DataFrame) -> None:
         )
 
     ax.set_xlabel("Year", fontsize=12)
-    ax.set_ylabel("Temperature Anomaly (°C)", fontsize=12)
+    ax.set_ylabel(f"Difference from {reference_year} (°C)", fontsize=12)
     ax.set_title(
-        "Edmonton — Annual Temperature Anomaly vs 2000–2024 Baseline\n"
-        f"{annual.index.min()}–{annual.index.max()}  ·  Baseline mean: "
-        f"{baseline_mean:.2f} °C",
+        f"Edmonton — Annual Temperature Anomaly Relative to {reference_year}\n"
+        f"{annual.index.min()}–{annual.index.max()}  ·  {reference_year} annual mean {baseline_mean:.2f} °C",
         fontsize=14, pad=14,
     )
     ax.yaxis.set_major_formatter(mticker.FormatStrFormatter("%+.1f°"))

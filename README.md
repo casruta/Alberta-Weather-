@@ -1,6 +1,6 @@
 # Edmonton Weather Analysis
 
-Six Edmonton-area stations report in the 2026 snapshot, which runs from **January 1 through December 6**. The four long-running stations provide the regional comparisons with the **2000–2024** baseline.
+Six Edmonton-area stations report in the 2026 snapshot, which runs from **January 1 through December 6**. The four long-running stations provide the matched 2026 comparisons with the **2000–2024** baseline.
 
 ## 2026 update through December 6
 
@@ -82,7 +82,9 @@ The fitted trend uses 2000–2024.
 
 Freeze-thaw days have a daily minimum below 0 °C and a maximum above 0 °C.
 
-![Annual mean temperature departures from the 2000–2024 reference](Data%20Analysis/plots/fig8_annual_temp_anomaly.png)
+![Annual mean temperature differences for 2000–2025 relative to the year 2000](Data%20Analysis/plots/fig8_annual_temp_anomaly.png)
+
+The zero line is the year 2000 annual mean of **3.08 °C**. Each bar compares a completed year with 2000. The 2025 annual mean was **1.54 °C warmer** than the reference year.
 
 </details>
 
