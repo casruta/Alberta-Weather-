@@ -32,3 +32,37 @@ class WeatherPlotTest(unittest.TestCase):
         self.assertEqual(series["Total Snow (cm)"].dropna().tolist(), [0, 2])
         self.assertTrue(series.loc[dates[1]].isna().all())
         self.assertEqual(series.index.tolist(), dates.tolist())
+
+    def test_airport_total_requires_snowfall_on_every_date_in_the_window(self):
+        dates = pd.date_range("2026-01-01", "2026-02-02")
+        raw = pd.DataFrame({"Date": dates, "Station ID": 50149, "Total Snow (cm)": 0.0})
+        raw.loc[raw["Date"].eq(pd.Timestamp("2026-01-15")), "Total Snow (cm)"] = None
+        monthly = self.analysis["readme_airport_monthly_snow"](raw, dates[-1])
+        self.assertTrue(pd.isna(monthly.iloc[0]))
+        self.assertEqual(monthly.iloc[1], 0)
+
+    def test_ytd_uses_cutoff_and_common_station_days(self):
+        cutoff = pd.Timestamp("2026-01-01")
+        mean, low, high = "Mean Temperature (C)", "Minimum Temperature (C)", "Maximum Temperature (C)"
+        rows = [
+            (pd.Timestamp(year, 1, 1), year, 27214, -21 if year < 2026 else -22)
+            for year in range(2000, 2027)
+        ]
+        rows += [(cutoff, 2026, 27793, 40), (pd.Timestamp("2026-01-02"), 2026, 27214, -42)]
+        raw = pd.DataFrame(rows, columns=["Date", "Year", "Station ID", mean])
+        raw[low], raw[high] = raw[mean] - 1, raw[mean] + 1
+        daily = self.analysis["daily_station_average"](raw, [mean, low, high])
+        summary = self.analysis["summarize_year_to_date"](raw, daily, cutoff)
+        temperature = summary.loc[summary["Metric"].eq("Mean temperature")].iloc[0]
+        cold = summary.loc[summary["Metric"].str.contains("below")].iloc[0]
+        self.assertEqual(temperature["2026 observed"], 9)
+        self.assertEqual(temperature["2026 matched"], -22)
+        self.assertEqual(temperature["Matched station-days per year"], 1)
+        self.assertEqual(cold["2026 observed"], 0)
+        self.assertEqual(cold["2026 matched"], 1)
+
+    def test_freeze_thaw_keeps_exact_zero_outside_the_strict_threshold(self):
+        minimum = pd.Series([(0.3 - 0.4 + 0.1) / 3, -1, -1])
+        maximum = pd.Series([1, (-0.6 + 1.3 - 0.7) / 3, 1])
+        mask = self.analysis["freeze_thaw_mask"](minimum, maximum)
+        self.assertEqual(mask.tolist(), [False, False, True])
